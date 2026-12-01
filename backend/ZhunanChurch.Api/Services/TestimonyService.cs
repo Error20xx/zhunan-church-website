@@ -112,8 +112,25 @@ public sealed class TestimonyService(AppDbContext db, ISupabaseStorageService st
         if (entity is null)
             return false;
 
+        var imagePath = entity.Image;
+        var imagePathPresent = !string.IsNullOrWhiteSpace(imagePath);
+        var managedPathValidation = storage.IsManagedPath(imagePath, id);
+        var pathSegments = imagePath?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        var fileName = pathSegments.Length == 3 ? pathSegments[2].Split('.', 2) : [];
+        var fileNameValidation = fileName.Length == 2 && Guid.TryParseExact(fileName[0], "N", out _);
+        var extensionValidation = fileName.Length == 2 && fileName[1] is "jpg" or "jpeg" or "png" or "webp";
+        var pathValidation = IsDeletableImagePath(imagePath, id);
+        var sharedReference = imagePathPresent && await db.Testimonies.AnyAsync(item => item.Id != id && item.Image == imagePath, cancellationToken);
+        var canDeleteImage = pathValidation && !sharedReference;
+        logger.LogInformation("Testimony deletion evaluated. ArticleId={ArticleId}, ImagePathPresent={ImagePathPresent}, ManagedPathValidation={ManagedPathValidation}, FileNameValidation={FileNameValidation}, ExtensionValidation={ExtensionValidation}, SharedReference={SharedReference}, WillCallStorageDelete={WillCallStorageDelete}.", id, imagePathPresent, managedPathValidation, fileNameValidation, extensionValidation, sharedReference, canDeleteImage);
         db.Testimonies.Remove(entity);
         await db.SaveChangesAsync(cancellationToken);
+
+        if (canDeleteImage)
+        {
+            logger.LogInformation("Calling Storage DeleteAsync after database commit. ArticleId={ArticleId}, ImagePath={ImagePath}.", id, imagePath);
+            await TryDeleteImageAsync(id, imagePath!, cancellationToken);
+        }
         return true;
     }
 
@@ -122,10 +139,55 @@ public sealed class TestimonyService(AppDbContext db, ISupabaseStorageService st
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var entities = await db.Testimonies.Where(item => request.Ids.Contains(item.Id)).ToListAsync(cancellationToken);
         if (entities.Count != request.Ids.Length) return null;
+        var imageCandidates = entities
+            .Where(item => IsDeletableImagePath(item.Image, item.Id))
+            .Select(item => (item.Id, Path: item.Image!))
+            .DistinctBy(item => item.Path, StringComparer.Ordinal)
+            .ToArray();
         db.Testimonies.RemoveRange(entities);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        foreach (var candidate in imageCandidates)
+        {
+            if (await db.Testimonies.AnyAsync(item => item.Image == candidate.Path, cancellationToken))
+            {
+                logger.LogInformation("Skipped Storage cleanup because another testimony still references image. TestimonyId={TestimonyId}, Retryable=false.", candidate.Id);
+                continue;
+            }
+
+            await TryDeleteImageAsync(candidate.Id, candidate.Path, cancellationToken);
+        }
+
         return new BulkDeleteTestimoniesResponse { DeletedCount = entities.Count, DeletedIds = entities.Select(item => item.Id).ToArray() };
+    }
+
+    private async Task TryDeleteImageAsync(long testimonyId, string imagePath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await storage.DeleteAsync(imagePath, cancellationToken);
+            logger.LogInformation("Storage image cleanup completed. TestimonyId={TestimonyId}, ImagePath={ImagePath}, Retryable=false.", testimonyId, imagePath);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "Storage image cleanup failed. TestimonyId={TestimonyId}, ImagePath={ImagePath}, Retryable=true.", testimonyId, imagePath);
+        }
+    }
+
+    private bool IsDeletableImagePath(string? path, long testimonyId)
+    {
+        if (!storage.IsManagedPath(path, testimonyId) || path is null)
+            return false;
+
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length != 3 || segments[0] != "testimonies" || segments[1] != testimonyId.ToString())
+            return false;
+
+        var fileName = segments[2].Split('.', 2);
+        return fileName.Length == 2
+            && Guid.TryParseExact(fileName[0], "N", out _)
+            && fileName[1] is "jpg" or "jpeg" or "png" or "webp";
     }
 
     private async Task<PagedResult<TestimonyDto>> QueryAsync(

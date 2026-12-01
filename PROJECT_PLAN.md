@@ -1429,6 +1429,14 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 新增回歸測試後，後端單元測試通過 89 項，Release Build 成功，前端 Build 成功，`git diff --check` 通過。
 - [ ] 尚未 Push 或部署 Render。部署後需從 Logs 確認相對 Signed URL 被記錄為 relative path，且 API 的 `imagePreviewUrl` 使用 HTTPS。
 
+#### 生命見證刪除後 Storage 圖片清理
+
+- [x] `TestimonyService.DeleteAsync` 現在先讀取文章圖片路徑，使用既有 `ISupabaseStorageService.IsManagedPath` 驗證 `testimonies/{articleId}/...`，並確認沒有其他文章引用相同路徑。資料庫刪除成功後才呼叫既有 `DeleteAsync`。
+- [x] `BulkDeleteAsync` 保留原有資料庫交易與全有或全無行為。交易 Commit 後逐一清理符合路徑的圖片，單張清理失敗只記錄 `TestimonyId` 與可重試狀態，不阻止其他圖片清理。資料庫交易未成功時不會呼叫 Storage。
+- [x] 外部 URL、舊相對路徑、文章 ID 不一致、沒有圖片及仍被其他文章引用的路徑均不會交給 Storage 刪除。刪除專用檢查要求 `testimonies/{id}/{guid}.{jpg|jpeg|png|webp}`，且 Bucket 仍由伺服器端設定控制，未接受請求端傳入的刪除路徑。既有獨立圖片刪除 API、替換流程、AdminOnly 與 Storage 404 視為已不存在的行為均保留。
+- [x] 新增單篇、批次、共享路徑、外部／舊路徑、ID 不一致、Storage 失敗、缺少批次文章及繼續清理等測試。完整後端測試通過 101 項，Release Build、前端 Build 與 `git diff --check` 均成功。
+- [ ] 目前以包含文章 ID、受管理圖片路徑及 `Retryable=true` 的結構化錯誤日誌作為重試線索，尚未新增 Outbox 或持久化清理佇列。若正式環境要求服務重啟後仍保證重試，下一階段需先設計清理佇列資料表與 Migration，經審查後再執行，不在本次修改中變更正式資料庫。
+
 #### Production Supabase PostgreSQL 連線驗證準備
 
 - [x] 已確認 API 透過 `builder.Configuration.GetConnectionString("Supabase")` 讀取資料庫設定，Render 的 `ConnectionStrings__Supabase` 會正確映射到 `ConnectionStrings:Supabase`。EF Core 使用 `AppDbContext` 和 Npgsql。
@@ -1436,3 +1444,15 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 已完成後端驗證。`dotnet test backend/ZhunanChurch.Api.Tests/ZhunanChurch.Api.Tests.csproj --configuration Release --no-restore` 通過 81 項測試。第一次與建置並行時曾因 `VBCSCompiler` 鎖定 DLL 導致建置失敗，改用 `-p:UseSharedCompilation=false` 後 `dotnet build` 成功，0 警告、0 錯誤。
 - [ ] 尚未直接驗證 Render 執行個體到 Supabase 的網路與資料庫連線，因本機沒有 Render Shell 或正式環境連線權限。建議在 Render 內以一次受控的、需要既有管理員 JWT 的 `GET /api/admin/testimonies?page=1&pageSize=1` 驗證 EF Core 查詢，回應 200 代表設定、連線、schema 與查詢均可用。未授權請求應為 401，不能用它判斷資料庫失敗。
 - [ ] 驗證前先在 Render Dashboard 核對 `ConnectionStrings__Supabase` 已設定且值為測試過的 TLS 連線字串，避免在 Logs、Shell 或 HTTP 回應顯示內容。執行管理 API 後只記錄 HTTP 狀態與非敏感錯誤類型，完成後清除測試 Token。不要執行 Migration 或任何寫入 API。
+
+#### 緊急追查：刪除文章後 Storage 物件仍存在
+
+- [x] 部署狀態證據：目前分支 `feature/admin-cms` 的 `HEAD` 與 `origin/feature/admin-cms` 同為 `a139d9b`（Signed URL 修正）；本次文章刪除後 Storage 清理程式只存在工作區未提交變更，尚未 Push 或部署。因此不能假設 Render 已包含 `TestimonyService` 的清理邏輯。
+- [x] 根因判定：已部署的 `HEAD` 版本 `TestimonyService.DeleteAsync` 只刪除 PostgreSQL 文章；`BulkDeleteAsync` 亦未呼叫 Storage。這與「文章已消失、`testimonies/25/...` 物件仍存在」完全一致。工作區版本才會在 DB Commit 後呼叫既有 `ISupabaseStorageService.DeleteAsync`。
+- [x] 工作區 Storage DELETE 組成為 `DELETE /storage/v1/object/{設定的Bucket}/testimonies/{articleId}/{guid}.{extension}`，Bucket 由伺服器端設定控制，並以 `apikey` header 驗證；不接受請求端傳入 Bucket 或任意路徑。新增安全結構化記錄，只記錄 ImagePath、Bucket、是否有路徑、HTTP 狀態、成功／404 視為已清理及失敗類型，不記錄金鑰、Authorization、Token 或完整 Signed URL。
+- [x] 新增假的 HTTP Handler 測試，驗證 DELETE method、`testimony-images` Bucket、完整 object path、`apikey` header、HTTP 204 成功、HTTP 404 視為已不存在，以及其他狀態會拋出清理錯誤；未對 Supabase 發送請求。
+- [ ] Netlify Branch Deploy 的實際 API Host 不能由本機檔案推定；需在瀏覽器 DevTools 的 Network 查看請求主機。工作區 `.env.local` 僅代表本機 API 設定，不能證明 Render 已部署清理版本。Render 版本需在部署紀錄／Runtime Logs 核對提交 SHA。
+- [ ] 尚未 Push、部署、連線 Supabase 或刪除任何物件。人工核准後，應先部署含清理修正的 API，再以新建測試文章做單篇與批次驗收；核對 DB 刪除、Storage DELETE HTTP 狀態及物件不存在，並測試失敗重試紀錄。既有 orphan object 需另經人工核准的清理程序，不在本階段處理。
+- [x] localhost 診斷：發現舊 API 程序曾鎖定 `bin/Debug/net10.0/ZhunanChurch.Api.exe`；已停止舊程序，以工作區最新原始碼重新建置並啟動 `http://127.0.0.1:5188`。目前程序為 `dotnet run --project ... --no-build`，載入 `backend/ZhunanChurch.Api/bin/Debug/net10.0/ZhunanChurch.Api.dll`，DLL 建置時間為 2026-12-01 22:14:37。
+- [x] 新增單篇刪除診斷欄位：`ImagePathPresent`、`ManagedPathValidation`、`FileNameValidation`、`ExtensionValidation`、`SharedReference`、`WillCallStorageDelete`，並在呼叫 Storage 前及 `SupabaseStorageService.DeleteAsync` 入口記錄安全日誌。
+- [x] 依人工提供的 ID 28 路徑 `testimonies/28/2f5019c3e533466383d7944123fd6b45.png` 靜態核對：路徑前綴、文章 ID、32 碼 GUID 與副檔名均符合，且未發現可推定的共用路徑；預期 `WillCallStorageDelete=true`。本次未呼叫刪除 API，因此尚未實際進入 Storage DeleteAsync。

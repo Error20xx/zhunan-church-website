@@ -22,9 +22,17 @@ public sealed class SupabaseStorageService(HttpClient http, IConfiguration confi
     }
     public async Task DeleteAsync(string path, CancellationToken cancellationToken)
     {
+        logger.LogInformation("Storage DeleteAsync entered. ImagePath={ImagePath}, Bucket={Bucket}, PathPresent={PathPresent}.", path, Bucket, !string.IsNullOrWhiteSpace(path));
+        logger.LogInformation("Supabase Storage delete requested. ImagePath={ImagePath}, Bucket={Bucket}, PathPresent={PathPresent}.", path, Bucket, !string.IsNullOrWhiteSpace(path));
         using var request = new HttpRequestMessage(HttpMethod.Delete, $"{Base}/{path}"); Authorize(request);
         using var response = await http.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.NotFound) throw new InvalidOperationException("Storage cleanup failed.");
+        var notFound = response.StatusCode == System.Net.HttpStatusCode.NotFound;
+        logger.LogInformation("Supabase Storage delete response. HttpStatusCode={HttpStatusCode}, Succeeded={Succeeded}, NotFoundTreatedAsSuccess={NotFoundTreatedAsSuccess}.", (int)response.StatusCode, response.IsSuccessStatusCode, notFound);
+        if (!response.IsSuccessStatusCode && !notFound)
+        {
+            logger.LogWarning("Supabase Storage delete failed. FailureType=HttpStatus, HttpStatusCode={HttpStatusCode}.", (int)response.StatusCode);
+            throw new InvalidOperationException("Storage cleanup failed.");
+        }
     }
     public async Task<string?> CreateSignedUrlAsync(string path, long testimonyId, TimeSpan expiresIn, CancellationToken cancellationToken)
     {

@@ -167,6 +167,35 @@ public sealed class SupabaseStorageServiceTests
         await service.DeleteAsync("testimonies/1/a.png", CancellationToken.None);
     }
 
+    [Fact]
+    public async Task DeleteUsesCorrectBucketPathAndHttpMethod()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        var service = Create(handler);
+
+        await service.DeleteAsync("testimonies/25/0123456789abcdef0123456789abcdef.webp", CancellationToken.None);
+
+        Assert.NotNull(handler.LastRequest);
+        Assert.Equal(HttpMethod.Delete, handler.LastRequest!.Method);
+        Assert.Equal("https://example.supabase.co/storage/v1/object/testimony-images/testimonies/25/0123456789abcdef0123456789abcdef.webp", handler.LastRequest.RequestUri!.ToString());
+        Assert.True(handler.LastRequest.Headers.Contains("apikey"));
+        Assert.Null(handler.LastRequest.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task DeleteTreatsNotFoundAsAlreadyCleaned()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        await Create(handler).DeleteAsync("testimonies/25/0123456789abcdef0123456789abcdef.webp", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task DeleteSurfacesStorageErrorStatus()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create(handler).DeleteAsync("testimonies/25/0123456789abcdef0123456789abcdef.webp", CancellationToken.None));
+    }
+
     private static SupabaseStorageService Create(HttpMessageHandler handler)
     {
         var client = new HttpClient(handler);
