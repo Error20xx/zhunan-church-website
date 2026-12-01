@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using ZhunanChurch.Api.Services;
 
 namespace ZhunanChurch.Api.Tests;
@@ -31,6 +32,33 @@ public sealed class SupabaseStorageServiceTests
         Assert.StartsWith("https://example.supabase.co/storage/v1/object/sign/testimony-images/", result);
         Assert.Contains("token=kept", result);
         Assert.DoesNotContain("file:", result, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SlashPrefixedRelativeSignedUrlKeepsQueryString()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = "/object/sign/testimony-images/testimonies/7/a.png?token=one&expires=two" })
+        });
+
+        var result = await Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.Equal("https://example.supabase.co/storage/v1/object/sign/testimony-images/testimonies/7/a.png?token=one&expires=two", result);
+    }
+
+    [Fact]
+    public async Task HttpsSignedUrlIsReturnedWithoutReencoding()
+    {
+        const string signedUrl = "https://example.supabase.co/storage/v1/object/sign/testimony-images/testimonies/7/a.png?token=one%2Ftwo&expires=two";
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = signedUrl })
+        });
+
+        var result = await Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.Equal(signedUrl, result);
     }
 
     [Fact]
@@ -102,7 +130,7 @@ public sealed class SupabaseStorageServiceTests
     {
         var client = new HttpClient(handler);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Supabase:ProjectUrl"] = "https://example.supabase.co", ["Supabase:StorageBucket"] = "testimony-images", ["Supabase:ServiceRoleKey"] = "sb_secret_test" }).Build();
-        return new SupabaseStorageService(client, config);
+        return new SupabaseStorageService(client, config, NullLogger<SupabaseStorageService>.Instance);
     }
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

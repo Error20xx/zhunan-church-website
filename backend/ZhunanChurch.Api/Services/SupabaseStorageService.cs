@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace ZhunanChurch.Api.Services;
 
-public sealed class SupabaseStorageService(HttpClient http, IConfiguration configuration) : ISupabaseStorageService
+public sealed class SupabaseStorageService(HttpClient http, IConfiguration configuration, ILogger<SupabaseStorageService> logger) : ISupabaseStorageService
 {
     private string Bucket => configuration["Supabase:StorageBucket"] ?? "testimony-images";
     private string Base => $"{configuration["Supabase:ProjectUrl"]?.TrimEnd('/')}/storage/v1/object/{Bucket}";
@@ -42,22 +42,32 @@ public sealed class SupabaseStorageService(HttpClient http, IConfiguration confi
             throw new InvalidOperationException("Storage signed URL request failed.");
 
         var payload = await response.Content.ReadFromJsonAsync<SignedUrlResponse>(cancellationToken);
-        if (string.IsNullOrWhiteSpace(payload?.SignedUrl))
+        var signedUrl = payload?.SignedUrl?.Trim();
+        logger.LogInformation("Supabase signed URL response parsed. FieldPresent={FieldPresent}, IsEmpty={IsEmpty}.", payload is not null, string.IsNullOrWhiteSpace(signedUrl));
+        if (string.IsNullOrWhiteSpace(signedUrl))
             return null;
-        if (Uri.TryCreate(payload.SignedUrl, UriKind.Absolute, out var absolute))
+        if (Uri.TryCreate(signedUrl, UriKind.Absolute, out var absolute))
         {
+            logger.LogInformation("Supabase signed URL parsed as absolute URI. Scheme={Scheme}.", absolute.Scheme);
             if (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps)
+            {
+                logger.LogInformation("Supabase signed URL accepted. FinalScheme={Scheme}.", absolute.Scheme);
                 return absolute.ToString();
+            }
 
+            logger.LogWarning("Supabase signed URL rejected because its URI scheme is unsupported. Scheme={Scheme}.", absolute.Scheme);
             throw new InvalidOperationException("Storage returned a signed URL with an unsupported scheme.");
         }
-        var relative = payload.SignedUrl.TrimStart('/');
+        logger.LogInformation("Supabase signed URL parsed as a relative path. UriParseSucceeded=false.");
+        var relative = signedUrl.TrimStart('/');
         var projectUrl = configuration["Supabase:ProjectUrl"]?.TrimEnd('/');
         if (!Uri.TryCreate(projectUrl, UriKind.Absolute, out var projectUri) || projectUri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Supabase ProjectUrl must be an HTTPS URL.");
 
         var projectOrigin = projectUri.GetLeftPart(UriPartial.Authority);
-        return new Uri(new Uri($"{projectOrigin}/storage/v1/"), relative).ToString();
+        var finalUrl = new Uri(new Uri($"{projectOrigin}/storage/v1/"), relative).ToString();
+        logger.LogInformation("Supabase signed URL accepted after relative resolution. FinalScheme={Scheme}.", Uri.UriSchemeHttps);
+        return finalUrl;
     }
     public bool IsManagedPath(string? path, long testimonyId)
     {

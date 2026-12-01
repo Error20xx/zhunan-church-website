@@ -1415,6 +1415,12 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 新增相對 Signed URL 不得變成 `file://`、保留 query token，以及拒絕 `file://` 回應的測試。後端測試通過 83 項，Release 建置成功，0 警告、0 錯誤。前端建置成功。
 - [ ] 尚未部署 Render 或驗證正式 Signed URL。部署新 API 映像後，需以管理員 API 呼叫確認 `imagePreviewUrl` 開頭為 `https://`，再由 Netlify Branch Deploy 重新建置後驗證編輯頁、替換和移除圖片流程。本次未上傳、刪除或修改既有圖片。
 
+#### Signed URL 診斷與格式回歸測試
+
+- [x] 為 `SupabaseStorageService` 加入安全結構化記錄，只記錄欄位是否存在、是否為空、相對或絕對解析結果、URI Scheme 及最終 Scheme，不記錄 URL、query、token、Authorization 或金鑰。
+- [x] 補齊 `/object/sign/...`、`object/sign/...`、HTTPS 絕對網址、`file://` 拒絕、query string 與 token 保留測試。後端測試通過 85 項，Release Build 與前端 Build 均成功。
+- [ ] 待 Render 部署此版本後，從非敏感 Logs 確認實際 JSON 欄位與 Scheme 分類，再以管理員 API 驗證 `imagePreviewUrl` 為 HTTPS。尚未部署、上傳、刪除或修改圖片。
+
 #### Production Supabase PostgreSQL 連線驗證準備
 
 - [x] 已確認 API 透過 `builder.Configuration.GetConnectionString("Supabase")` 讀取資料庫設定，Render 的 `ConnectionStrings__Supabase` 會正確映射到 `ConnectionStrings:Supabase`。EF Core 使用 `AppDbContext` 和 Npgsql。
