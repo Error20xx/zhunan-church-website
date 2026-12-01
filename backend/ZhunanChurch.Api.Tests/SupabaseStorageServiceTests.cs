@@ -19,6 +19,32 @@ public sealed class SupabaseStorageServiceTests
     }
 
     [Fact]
+    public async Task RelativeSignedUrlDoesNotBecomeFileUrl()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = "object/sign/testimony-images/testimonies/7/a.png?token=kept" })
+        });
+
+        var result = await Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.StartsWith("https://example.supabase.co/storage/v1/object/sign/testimony-images/", result);
+        Assert.Contains("token=kept", result);
+        Assert.DoesNotContain("file:", result, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task UnsupportedSignedUrlSchemeIsRejected()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = "file:///object/sign/testimony-images/testimonies/7/a.png?token=x" })
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RejectsPathTraversalWithoutRequest()
     {
         var handler = new RecordingHandler(_ => throw new InvalidOperationException());

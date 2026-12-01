@@ -45,9 +45,19 @@ public sealed class SupabaseStorageService(HttpClient http, IConfiguration confi
         if (string.IsNullOrWhiteSpace(payload?.SignedUrl))
             return null;
         if (Uri.TryCreate(payload.SignedUrl, UriKind.Absolute, out var absolute))
-            return absolute.ToString();
-        var relative = payload.SignedUrl.StartsWith('/') ? payload.SignedUrl : $"/{payload.SignedUrl}";
-        return $"{configuration["Supabase:ProjectUrl"]?.TrimEnd('/')}/storage/v1{relative}";
+        {
+            if (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps)
+                return absolute.ToString();
+
+            throw new InvalidOperationException("Storage returned a signed URL with an unsupported scheme.");
+        }
+        var relative = payload.SignedUrl.TrimStart('/');
+        var projectUrl = configuration["Supabase:ProjectUrl"]?.TrimEnd('/');
+        if (!Uri.TryCreate(projectUrl, UriKind.Absolute, out var projectUri) || projectUri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("Supabase ProjectUrl must be an HTTPS URL.");
+
+        var projectOrigin = projectUri.GetLeftPart(UriPartial.Authority);
+        return new Uri(new Uri($"{projectOrigin}/storage/v1/"), relative).ToString();
     }
     public bool IsManagedPath(string? path, long testimonyId)
     {

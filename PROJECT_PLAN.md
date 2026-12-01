@@ -1408,6 +1408,13 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 表單輸入欄位加入 `box-sizing: border-box`、`max-width: 100%`、`min-width: 0`，textarea 僅允許垂直調整，並限制 Grid、Flex 子元素不撐開卡片。
 - [x] `npm run build` 成功，`npm run test:unit` 通過 5 項測試。未部署至 Netlify。
 
+#### Supabase Signed URL `file://` 修正
+
+- [x] 確認根因是 `SupabaseStorageService.CreateSignedUrlAsync()` 對沒有 HTTP Scheme 的相對 `signedURL` 使用 `Uri.TryCreate(..., UriKind.Absolute)`，.NET 將其解讀為 `file://` URI 並直接回傳。
+- [x] 修正為只接受 HTTP／HTTPS 絕對 Signed URL。相對回應會以設定的 Supabase Project Origin 和 `/storage/v1/` 組合，保留 Supabase 回傳的 path、query 與 token。非 HTTP／HTTPS Scheme 會拒絕，不會送到前端。
+- [x] 新增相對 Signed URL 不得變成 `file://`、保留 query token，以及拒絕 `file://` 回應的測試。後端測試通過 83 項，Release 建置成功，0 警告、0 錯誤。前端建置成功。
+- [ ] 尚未部署 Render 或驗證正式 Signed URL。部署新 API 映像後，需以管理員 API 呼叫確認 `imagePreviewUrl` 開頭為 `https://`，再由 Netlify Branch Deploy 重新建置後驗證編輯頁、替換和移除圖片流程。本次未上傳、刪除或修改既有圖片。
+
 #### Production Supabase PostgreSQL 連線驗證準備
 
 - [x] 已確認 API 透過 `builder.Configuration.GetConnectionString("Supabase")` 讀取資料庫設定，Render 的 `ConnectionStrings__Supabase` 會正確映射到 `ConnectionStrings:Supabase`。EF Core 使用 `AppDbContext` 和 Npgsql。
