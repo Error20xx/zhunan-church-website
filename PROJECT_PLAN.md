@@ -1447,12 +1447,28 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 
 #### 緊急追查：刪除文章後 Storage 物件仍存在
 
-- [x] 部署狀態證據：目前分支 `feature/admin-cms` 的 `HEAD` 與 `origin/feature/admin-cms` 同為 `a139d9b`（Signed URL 修正）；本次文章刪除後 Storage 清理程式只存在工作區未提交變更，尚未 Push 或部署。因此不能假設 Render 已包含 `TestimonyService` 的清理邏輯。
+- [x] 部署狀態證據（診斷當時）：分支 `feature/admin-cms` 的 `HEAD` 與 `origin/feature/admin-cms` 同為 `a139d9b`（Signed URL 修正）；文章刪除後 Storage 清理程式當時只存在工作區未提交變更，因此當時不能假設 Render 已包含清理邏輯。後續已完成獨立 Commit 並 Push，詳見本節最新狀態。
 - [x] 根因判定：已部署的 `HEAD` 版本 `TestimonyService.DeleteAsync` 只刪除 PostgreSQL 文章；`BulkDeleteAsync` 亦未呼叫 Storage。這與「文章已消失、`testimonies/25/...` 物件仍存在」完全一致。工作區版本才會在 DB Commit 後呼叫既有 `ISupabaseStorageService.DeleteAsync`。
 - [x] 工作區 Storage DELETE 組成為 `DELETE /storage/v1/object/{設定的Bucket}/testimonies/{articleId}/{guid}.{extension}`，Bucket 由伺服器端設定控制，並以 `apikey` header 驗證；不接受請求端傳入 Bucket 或任意路徑。新增安全結構化記錄，只記錄 ImagePath、Bucket、是否有路徑、HTTP 狀態、成功／404 視為已清理及失敗類型，不記錄金鑰、Authorization、Token 或完整 Signed URL。
 - [x] 新增假的 HTTP Handler 測試，驗證 DELETE method、`testimony-images` Bucket、完整 object path、`apikey` header、HTTP 204 成功、HTTP 404 視為已不存在，以及其他狀態會拋出清理錯誤；未對 Supabase 發送請求。
 - [ ] Netlify Branch Deploy 的實際 API Host 不能由本機檔案推定；需在瀏覽器 DevTools 的 Network 查看請求主機。工作區 `.env.local` 僅代表本機 API 設定，不能證明 Render 已部署清理版本。Render 版本需在部署紀錄／Runtime Logs 核對提交 SHA。
-- [ ] 尚未 Push、部署、連線 Supabase 或刪除任何物件。人工核准後，應先部署含清理修正的 API，再以新建測試文章做單篇與批次驗收；核對 DB 刪除、Storage DELETE HTTP 狀態及物件不存在，並測試失敗重試紀錄。既有 orphan object 需另經人工核准的清理程序，不在本階段處理。
+- [x] 診斷當時尚未 Push、部署或操作物件；後續 Push 狀態已於下方更新。既有 orphan object 仍需另經人工核准的清理程序，不在本階段處理。
 - [x] localhost 診斷：發現舊 API 程序曾鎖定 `bin/Debug/net10.0/ZhunanChurch.Api.exe`；已停止舊程序，以工作區最新原始碼重新建置並啟動 `http://127.0.0.1:5188`。目前程序為 `dotnet run --project ... --no-build`，載入 `backend/ZhunanChurch.Api/bin/Debug/net10.0/ZhunanChurch.Api.dll`，DLL 建置時間為 2026-12-01 22:14:37。
 - [x] 新增單篇刪除診斷欄位：`ImagePathPresent`、`ManagedPathValidation`、`FileNameValidation`、`ExtensionValidation`、`SharedReference`、`WillCallStorageDelete`，並在呼叫 Storage 前及 `SupabaseStorageService.DeleteAsync` 入口記錄安全日誌。
 - [x] 依人工提供的 ID 28 路徑 `testimonies/28/2f5019c3e533466383d7944123fd6b45.png` 靜態核對：路徑前綴、文章 ID、32 碼 GUID 與副檔名均符合，且未發現可推定的共用路徑；預期 `WillCallStorageDelete=true`。本次未呼叫刪除 API，因此尚未實際進入 Storage DeleteAsync。
+
+#### 生命見證後台功能完成與本機驗收更新
+
+- [x] 程式碼完成：生命見證新增、編輯、內容管理、單篇刪除及批次刪除流程完成；圖片上傳、預覽、Signed URL、替換、舊圖清理、文章刪除後清理、批次清理、路徑驗證、共用圖片保護及 Storage 404 處理均已實作。
+- [x] 單元測試完成：目前 .NET 單元測試 101 項全部通過。Release Build、前端 `npm run build` 與 `git diff --check` 亦已通過。
+- [x] 本機實際驗收完成：使用者已驗證單篇刪除的 PostgreSQL DELETE、Supabase Storage HTTP DELETE 成功（HTTP 200）及 cleanup completed；批次刪除、圖片替換與舊圖片清理亦已實際驗收成功。
+- [x] GitHub Push 完成：Commit `8426dd20d90f28d94d83fa4d763f6c606ec254b0`，訊息為 `feat: add Supabase Storage cleanup on testimony deletion`，已 Push 至 `origin/feature/admin-cms`。目前本地與遠端分支同步。
+- [ ] 尚未標示為正式上線：Render API 部署與正式環境驗收、Netlify 前端部署與正式環境驗收，以及 Production 圖片上傳、替換、單篇刪除與批次刪除測試仍待執行。
+- [ ] Storage 清理失敗的持久化 Outbox／Cleanup Queue 尚未實作；目前僅有可追蹤診斷日誌。管理員監控與重試介面亦尚未實作。
+
+#### 舊生命見證靜態資料清理（本機工作區，待審查）
+
+- [x] 已確認公開首頁、見證列表與詳細頁均透過 Supabase PostgreSQL API 取得文章；受管理圖片由 Supabase Storage Signed URL 提供。本機靜態文章資料不再是正式資料來源。
+- [x] 已將公開列表仍需使用的分類設定抽離至 `src/data/testimonyCategories.js`，`TestimoniesView.vue` 的分類名稱、順序與篩選值維持不變。
+- [x] 已移除不再使用的 `src/data/testimonies.js` 及 `public/images/testimonies/` 下 9 張舊本機圖片。未操作 Supabase Storage 中任何物件或資料。
+- [ ] 本分支尚未 Commit、Push 或部署；需完成前端 Build、單元測試、舊路徑搜尋及人工頁面驗收後，再由人工審查是否提交。
