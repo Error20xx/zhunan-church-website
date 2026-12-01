@@ -1,7 +1,13 @@
-node_modules/
+﻿node_modules/
 dist/
 .vscode/
 .DS_Store
 .env
 .env.*
+!.env.example
+appsettings.Development.json
 README.md
+bin/
+obj/
+# Docker publish artifacts
+.artifacts/

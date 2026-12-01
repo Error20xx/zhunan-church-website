@@ -1,4 +1,5 @@
 <script setup>
+import { computed, onMounted, ref, watch } from 'vue'
 import HeroSection from '../components/HeroSection.vue'
 import SectionTitle from '../components/SectionTitle.vue'
 import BaseButton from '../components/BaseButton.vue'
@@ -7,13 +8,18 @@ import GalleryCard from '../components/GalleryCard.vue'
 import MeetingCard from '../components/MeetingCard.vue'
 import CTASection from '../components/CTASection.vue'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
-import { testimonies } from '../data/testimonies'
+import { publicApiRequest } from '../services/apiClient'
 import { galleryItems } from '../data/gallery'
 import { meetings } from '../data/meetings'
 import { churchInfo } from '../data/churchInfo'
 import { useScrollReveal } from '../composables/useScrollReveal'
 
 useScrollReveal()
+const testimoniesLoading = ref(true)
+const publicTestimonies = ref([]); const testimonyError = ref('')
+onMounted(async () => { try { const result = await publicApiRequest('/api/testimonies?featured=true&page=1&pageSize=3'); if (!Array.isArray(result?.items)) throw new Error('公開文章資料格式不正確。'); publicTestimonies.value = result.items.filter(item => item.isPublished).slice(0, 3) } catch (error) { testimonyError.value = error.message } })
+const featuredTestimonies = computed(() => publicTestimonies.value.slice(0, 3))
+watch([publicTestimonies, testimonyError], () => { testimoniesLoading.value = false })
 const values = [{ icon: '✦', title: '真實信仰', text: '誠實面對生命，也在每天的選擇中活出信仰。' }, { icon: '♡', title: '彼此陪伴', text: '不獨自前行，在喜樂與不容易中互相扶持。' }, { icon: '☀', title: '活出盼望', text: '讓領受的愛成為行動，為城市帶來溫暖。' }]
 </script>
 
@@ -34,8 +40,12 @@ const values = [{ icon: '✦', title: '真實信仰', text: '誠實面對生命�
   <section id="section stories" class="section stories">
     <div class="container">
       <SectionTitle eyebrow="Still Matter" title="故事" subtitle="那些改變生命的故事。" />
-      <div class="card-grid reveal">
-        <TestimonyCard v-for="item in testimonies.filter(t => t.featured)" :key="item.id" :testimony="item" />
+      <div v-if="testimoniesLoading" class="stories-state reveal" role="status">載入見證故事中……</div>
+      <div v-else-if="testimonyError" class="stories-state stories-state-error reveal" role="alert">{{ testimonyError }}
+      </div>
+      <div v-else-if="!featuredTestimonies.length" class="stories-state reveal">目前尚無精選見證故事</div>
+      <div v-else class="card-grid">
+        <TestimonyCard v-for="item in featuredTestimonies" :key="item.id" :testimony="item" />
       </div>
       <div class="section-action">
         <BaseButton to="/testimonies" variant="outline">查看所有見證</BaseButton>
@@ -214,6 +224,21 @@ const values = [{ icon: '✦', title: '真實信仰', text: '誠實面對生命�
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1.4rem;
+}
+
+.stories-state {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  border-radius: var(--radius-xl);
+  background: var(--color-cream);
+  color: var(--color-text-light);
+  text-align: center;
+}
+
+.stories-state-error {
+  color: var(--color-teal-dark);
 }
 
 .meeting-grid {
