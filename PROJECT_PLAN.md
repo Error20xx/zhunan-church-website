@@ -1400,3 +1400,18 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 修復 `AdminDashboardView.vue` 受亂碼破壞的 HTML 標籤與繁體中文，並以 UTF-8 儲存。載入、錯誤與成功區塊為同層相鄰的條件分支，空列表與最近更新清單也使用相鄰分支。
 - [x] 保留原有 API 呼叫、統計計算、最近五筆更新與管理連結。`npm run build` 成功，`npm run test:unit` 通過現有 5 項測試。
 - [x] 重新修復工作區再次出現的模板亂碼及破損標籤。以 Vue SFC 編譯器個別驗證 Dashboard 的 script 與 template，另確認前端建置成功、5 項單元測試通過。
+
+#### 管理後台圖片預覽與表單版面修正
+
+- [x] 編輯表單只將後端的 `imagePreviewUrl` 或完整 HTTP(S) 圖片網址用於預覽，不再把 Storage object path 當成公開圖片 URL。保留原始 `image` 路徑供 CRUD 與圖片刪除流程使用，並為圖片載入失敗顯示提示。
+- [x] 新選圖片仍使用 Blob URL 即時預覽，移除圖片會清除預覽並保留既有刪除旗標。上傳、儲存與刪除 API 流程未改動。
+- [x] 表單輸入欄位加入 `box-sizing: border-box`、`max-width: 100%`、`min-width: 0`，textarea 僅允許垂直調整，並限制 Grid、Flex 子元素不撐開卡片。
+- [x] `npm run build` 成功，`npm run test:unit` 通過 5 項測試。未部署至 Netlify。
+
+#### Production Supabase PostgreSQL 連線驗證準備
+
+- [x] 已確認 API 透過 `builder.Configuration.GetConnectionString("Supabase")` 讀取資料庫設定，Render 的 `ConnectionStrings__Supabase` 會正確映射到 `ConnectionStrings:Supabase`。EF Core 使用 `AppDbContext` 和 Npgsql。
+- [x] Production 不開放 `GET /api/health/database`，該端點仍受 Development 環境限制並回傳 404，沒有為診斷而新增公開資料庫 API。
+- [x] 已完成後端驗證。`dotnet test backend/ZhunanChurch.Api.Tests/ZhunanChurch.Api.Tests.csproj --configuration Release --no-restore` 通過 81 項測試。第一次與建置並行時曾因 `VBCSCompiler` 鎖定 DLL 導致建置失敗，改用 `-p:UseSharedCompilation=false` 後 `dotnet build` 成功，0 警告、0 錯誤。
+- [ ] 尚未直接驗證 Render 執行個體到 Supabase 的網路與資料庫連線，因本機沒有 Render Shell 或正式環境連線權限。建議在 Render 內以一次受控的、需要既有管理員 JWT 的 `GET /api/admin/testimonies?page=1&pageSize=1` 驗證 EF Core 查詢，回應 200 代表設定、連線、schema 與查詢均可用。未授權請求應為 401，不能用它判斷資料庫失敗。
+- [ ] 驗證前先在 Render Dashboard 核對 `ConnectionStrings__Supabase` 已設定且值為測試過的 TLS 連線字串，避免在 Logs、Shell 或 HTTP 回應顯示內容。執行管理 API 後只記錄 HTTP 狀態與非敏感錯誤類型，完成後清除測試 Token。不要執行 Migration 或任何寫入 API。
