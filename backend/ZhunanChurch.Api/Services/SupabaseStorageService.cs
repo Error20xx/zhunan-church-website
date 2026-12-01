@@ -46,20 +46,31 @@ public sealed class SupabaseStorageService(HttpClient http, IConfiguration confi
         logger.LogInformation("Supabase signed URL response parsed. FieldPresent={FieldPresent}, IsEmpty={IsEmpty}.", payload is not null, string.IsNullOrWhiteSpace(signedUrl));
         if (string.IsNullOrWhiteSpace(signedUrl))
             return null;
-        if (Uri.TryCreate(signedUrl, UriKind.Absolute, out var absolute))
-        {
-            logger.LogInformation("Supabase signed URL parsed as absolute URI. Scheme={Scheme}.", absolute.Scheme);
-            if (absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps)
-            {
-                logger.LogInformation("Supabase signed URL accepted. FinalScheme={Scheme}.", absolute.Scheme);
-                return absolute.ToString();
-            }
+        var isHttpUrl = signedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || signedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        var schemeSeparator = signedUrl.IndexOf(':');
+        var hasOtherScheme = schemeSeparator > 0;
 
-            logger.LogWarning("Supabase signed URL rejected because its URI scheme is unsupported. Scheme={Scheme}.", absolute.Scheme);
+        if (hasOtherScheme && !isHttpUrl)
+        {
+            logger.LogWarning("Supabase signed URL rejected because it contains an unsupported URI scheme.");
             throw new InvalidOperationException("Storage returned a signed URL with an unsupported scheme.");
         }
-        logger.LogInformation("Supabase signed URL parsed as a relative path. UriParseSucceeded=false.");
+
+        if (isHttpUrl)
+        {
+            if (!Uri.TryCreate(signedUrl, UriKind.Absolute, out var absolute)
+                || (absolute.Scheme != Uri.UriSchemeHttp && absolute.Scheme != Uri.UriSchemeHttps))
+                throw new InvalidOperationException("Storage returned an invalid HTTP URL.");
+
+            logger.LogInformation("Supabase signed URL accepted as an HTTP URL. FinalScheme={Scheme}.", absolute.Scheme);
+            return absolute.ToString();
+        }
+
+        logger.LogInformation("Supabase signed URL handled as a relative path without absolute URI parsing.");
         var relative = signedUrl.TrimStart('/');
+        if (relative.StartsWith("storage/v1/", StringComparison.OrdinalIgnoreCase))
+            relative = relative["storage/v1/".Length..];
         var projectUrl = configuration["Supabase:ProjectUrl"]?.TrimEnd('/');
         if (!Uri.TryCreate(projectUrl, UriKind.Absolute, out var projectUri) || projectUri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Supabase ProjectUrl must be an HTTPS URL.");

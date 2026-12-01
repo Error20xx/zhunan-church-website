@@ -62,6 +62,47 @@ public sealed class SupabaseStorageServiceTests
     }
 
     [Fact]
+    public async Task StoragePrefixedRelativeSignedUrlDoesNotDuplicateStoragePath()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = "/storage/v1/object/sign/testimony-images/testimonies/7/a.png?token=kept" })
+        });
+
+        var result = await Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.Equal("https://example.supabase.co/storage/v1/object/sign/testimony-images/testimonies/7/a.png?token=kept", result);
+        Assert.DoesNotContain("storage/v1/storage/v1", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HttpSignedUrlIsReturnedWithoutReencoding()
+    {
+        const string signedUrl = "http://example.supabase.co/storage/v1/object/sign/testimony-images/testimonies/7/a.png?token=kept";
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = signedUrl })
+        });
+
+        var result = await Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.Equal(signedUrl, result);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:image/png;base64,abc")]
+    public async Task OtherSchemesAreRejected(string signedUrl)
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { signedURL = signedUrl })
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Create(handler).CreateSignedUrlAsync("testimonies/7/a.png", 7, TimeSpan.FromHours(1), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task UnsupportedSignedUrlSchemeIsRejected()
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)

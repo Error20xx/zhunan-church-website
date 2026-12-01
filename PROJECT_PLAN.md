@@ -1421,6 +1421,14 @@ Phase 8.1-C 下一步規劃：使用隔離 WebApplicationFactory／測試設定�
 - [x] 補齊 `/object/sign/...`、`object/sign/...`、HTTPS 絕對網址、`file://` 拒絕、query string 與 token 保留測試。後端測試通過 85 項，Release Build 與前端 Build 均成功。
 - [ ] 待 Render 部署此版本後，從非敏感 Logs 確認實際 JSON 欄位與 Scheme 分類，再以管理員 API 驗證 `imagePreviewUrl` 為 HTTPS。尚未部署、上傳、刪除或修改圖片。
 
+#### Signed URL 解析順序修正
+
+- [x] 修正 `CreateSignedUrlAsync()` 的解析順序。只有明確以 `http://` 或 `https://` 開頭的值才進入 `Uri.TryCreate(..., UriKind.Absolute)`。相對路徑不再交給絕對 URI parser，因此不會再次被 .NET 判斷成 `file://`。
+- [x] 支援 `object/sign/...`、`/object/sign/...`、`/storage/v1/object/sign/...`、HTTP 與 HTTPS 絕對網址。相對路徑組合時會移除既有的 `storage/v1/` 前綴，避免重複加入，並保留原始 query string 與 token。
+- [x] `file://`、`javascript:`、`data:` 等其他 Scheme 會在 URI 解析前拒絕。診斷記錄不包含完整 URL、query、token、Authorization 或金鑰。
+- [x] 新增回歸測試後，後端單元測試通過 89 項，Release Build 成功，前端 Build 成功，`git diff --check` 通過。
+- [ ] 尚未 Push 或部署 Render。部署後需從 Logs 確認相對 Signed URL 被記錄為 relative path，且 API 的 `imagePreviewUrl` 使用 HTTPS。
+
 #### Production Supabase PostgreSQL 連線驗證準備
 
 - [x] 已確認 API 透過 `builder.Configuration.GetConnectionString("Supabase")` 讀取資料庫設定，Render 的 `ConnectionStrings__Supabase` 會正確映射到 `ConnectionStrings:Supabase`。EF Core 使用 `AppDbContext` 和 Npgsql。
