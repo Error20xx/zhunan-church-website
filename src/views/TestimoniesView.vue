@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import PageBanner from '../components/PageBanner.vue'
 import TestimonyCard from '../components/TestimonyCard.vue'
-import { testimonyCategories } from '../data/testimonies'
+import { testimonyCategories } from '../data/testimonyCategories'
 import { publicApiRequest } from '../services/apiClient'
 import { useScrollReveal } from '../composables/useScrollReveal'
 
