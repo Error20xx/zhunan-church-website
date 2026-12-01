@@ -1,25 +1,30 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '../components/BaseButton.vue'
 import TestimonyCard from '../components/TestimonyCard.vue'
 import ImageWithFallback from '../components/ImageWithFallback.vue'
-import { testimonies } from '../data/testimonies'
+import { publicApiRequest } from '../services/apiClient'
 const route = useRoute()
-const copied = ref(false)
+const copied = ref(false); const testimonies = ref([]); const detail = ref(null); const loading = ref(true); const loadError = ref(''); let requestSequence = 0
+async function loadDetail(id) { const sequence = ++requestSequence; loading.value = true; loadError.value = ''; detail.value = null; try { const article = await publicApiRequest('/api/testimonies/' + id); if (sequence === requestSequence) detail.value = article } catch (error) { if (sequence === requestSequence) loadError.value = error.status === 404 ? '找不到這篇見證故事。' : error.status >= 500 ? '伺服器暫時無法使用，請稍後再試。' : error.status === 0 ? '目前無法連線至公開內容服務。' : error.message } finally { if (sequence === requestSequence) loading.value = false } }
+onMounted(async () => { try { const result = await publicApiRequest('/api/testimonies?page=1&pageSize=50'); if (!Array.isArray(result?.items)) throw new Error('公開文章資料格式不正確。'); testimonies.value = result.items } catch (error) { if (!loadError.value) loadError.value = error.message } })
+watch(() => route.params.id, (id) => { loadDetail(id); window.scrollTo({ top: 0, behavior: 'smooth' }) }, { immediate: true })
 const index = computed(() =>
-  testimonies.findIndex(
+  testimonies.value.findIndex(
     (t) => t.id === Number(route.params.id)
   )
 )
-const item = computed(() => testimonies[index.value])
-const previous = computed(() => index.value > 0 ? testimonies[index.value - 1] : null)
-const next = computed(() => index.value >= 0 && index.value < testimonies.length - 1 ? testimonies[index.value + 1] : null)
-const recommendations = computed(() => item.value ? testimonies.filter(t => t.id !== item.value.id).sort((a, b) => (b.category === item.value.category) - (a.category === item.value.category)).slice(0, 3) : [])
+const item = computed(() => detail.value)
+const previous = computed(() => index.value > 0 ? testimonies.value[index.value - 1] : null)
+const next = computed(() => index.value >= 0 && index.value < testimonies.value.length - 1 ? testimonies.value[index.value + 1] : null)
+const recommendations = computed(() => item.value ? testimonies.value.filter(t => t.id !== item.value.id).sort((a, b) => (b.category === item.value.category) - (a.category === item.value.category)).slice(0, 3) : [])
 async function copyLink() { try { await navigator.clipboard.writeText(window.location.href) } catch { const el = document.createElement('textarea'); el.value = window.location.href; document.body.appendChild(el); el.select(); document.execCommand('copy'); el.remove() } copied.value = true; setTimeout(() => copied.value = false, 2200) }
 </script>
 <template>
-  <article v-if="item" class="detail">
+  <section v-if="loading" class="not-found"><div><p>載入見證故事中…</p></div></section>
+  <section v-else-if="loadError" class="not-found"><div><h1>暫時無法載入見證故事</h1><p>{{ loadError }}</p></div></section>
+  <article v-else-if="item" class="detail">
     <header class="detail-header">
       <div class="narrow">
         <RouterLink to="/testimonies" class="back">← 返回見證列表</RouterLink><span class="tag">{{ item.category }}</span>
@@ -53,7 +58,7 @@ async function copyLink() { try { await navigator.clipboard.writeText(window.loc
   </article>
   <section v-else class="not-found">
     <div><span>404</span>
-      <h1>找不到這篇生命見證</h1>
+      <h1>找不到這篇見證故事</h1>
       <p>它可能已經移動，或網址不小心多了一個字。</p>
       <BaseButton to="/testimonies">回到見證列表</BaseButton>
     </div>
@@ -105,8 +110,9 @@ async function copyLink() { try { await navigator.clipboard.writeText(window.loc
 }
 
 .hero-image {
-  height: min(60vw, 650px);
-  margin-top: 3rem;
+  width: min(100%, 760px);
+  height: 360px;
+  margin: 3rem auto 0;
   overflow: hidden;
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
@@ -237,7 +243,8 @@ async function copyLink() { try { await navigator.clipboard.writeText(window.loc
   }
 
   .hero-image {
-    height: 60vw;
+    height: 220px;
+    width: 100%;
     border-radius: 20px
   }
 

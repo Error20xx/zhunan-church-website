@@ -1,12 +1,13 @@
 <script setup>
-import { ref } from 'vue'
-defineProps({ src: String, alt: String, eager: Boolean })
+import { ref, watch } from 'vue'
+const props = defineProps({ src: String, alt: String, eager: Boolean })
 const failed = ref(false)
+watch(() => props.src, () => { failed.value = false })
 </script>
 
 <template>
   <div class="image-frame" :class="{ 'image-frame--failed': failed }">
-    <img v-if="!failed" :src="src" :alt="alt" :loading="eager ? 'eager' : 'lazy'" @error="failed = true" />
+    <img v-if="!failed && src" :src="src" :alt="alt" :loading="eager ? 'eager' : 'lazy'" @error="failed = true" />
     <div v-else class="fallback" role="img" :aria-label="alt"><span>基督教竹南靈糧堂</span><small>{{ alt }}</small></div>
   </div>
 </template>

@@ -1,0 +1,6 @@
+@ZhunanChurch.Api_HostAddress = http://localhost:5255
+
+GET {{ZhunanChurch.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

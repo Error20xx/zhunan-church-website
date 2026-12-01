@@ -6,7 +6,7 @@ defineProps({ testimony: { type: Object, required: true } })
 <template>
   <article class="testimony-card">
     <RouterLink :to="`/testimonies/${testimony.id}`" class="image-link" :aria-label="`閱讀${testimony.title}`">
-      <ImageWithFallback :src="testimony.image" :alt="`${testimony.author}的生命見證`" />
+      <ImageWithFallback :src="testimony.image" :alt="`${testimony.author}的見證故事`" />
     </RouterLink>
     <div class="card-body">
       <span class="tag">{{ testimony.category }}</span>

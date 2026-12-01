@@ -11,7 +11,7 @@ const menuOpen = ref(false)
 const logoFailed = ref(false)
 //原Heaer
 /*const links = [
-  { label: '首頁', to: '/' }, { label: '關於我們', to: '/about' }, { label: '生命見證', to: '/testimonies' },
+{ label: '首頁', to: '/' }, { label: '關於我們', to: '/about' }, { label: '見證故事', to: '/testimonies' },
   { label: '活動照片', to: '/gallery' }, { label: '聚會資訊', to: '/#meetings' },
 ]*/
 const links = [

@@ -1,14 +1,19 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PageBanner from '../components/PageBanner.vue'
 import TestimonyCard from '../components/TestimonyCard.vue'
-import { testimonies, testimonyCategories } from '../data/testimonies'
+import { testimonyCategories } from '../data/testimonies'
+import { publicApiRequest } from '../services/apiClient'
 import { useScrollReveal } from '../composables/useScrollReveal'
 
 useScrollReveal()
 
 const category = ref('全部')
 const query = ref('')
+const testimonies = ref([])
+const loading = ref(true)
+const loadError = ref('')
+onMounted(async () => { try { const result = await publicApiRequest('/api/testimonies?page=1&pageSize=50'); if (!Array.isArray(result?.items)) throw new Error('公開文章資料格式不正確。'); testimonies.value = result.items } catch (error) { loadError.value = error.message } finally { loading.value = false } })
 
 // 目前頁數
 const currentPage = ref(1)
@@ -21,7 +26,7 @@ const listTop = ref(null)
 
 // 篩選後的全部見證
 const filtered = computed(() =>
-  testimonies.filter((item) => {
+  testimonies.value.filter((item) => {
     const matchesCategory =
       category.value === '全部' ||
       item.category === category.value
@@ -85,54 +90,63 @@ watch([category, query], () => {
   <PageBanner eyebrow="Still Matter" title="見證故事" description="那些改變生命的故事。" />
   <section class="section">
     <div class="container">
-      <div class="filters" aria-label="見證篩選工具">
-        <div class="categories" role="group" aria-label="依分類篩選">
-          <button v-for="item in testimonyCategories" :key="item" type="button" :class="{ active: category === item }"
-            :aria-pressed="category === item" @click="category = item">{{
-              item }}
-          </button>
-        </div>
-        <!--<label class="search"><span class="sr-only">搜尋生命見證</span><span
-            aria-hidden="true">⌕</span><input v-model="query" type="search" placeholder="搜尋標題、內容或姓名" /></label>-->
+      <div v-if="loading" class="empty">
+        <p>載入見證故事中…</p>
       </div>
-
-      <p ref="listTop" class="result-count">
-        顯示第 {{ startItem }}－{{ endItem }} 篇，
-        共 {{ filtered.length }} 篇故事
-      </p>
-
-      <template v-if="filtered.length">
-        <div class="testimony-grid reveal">
-          <TestimonyCard v-for="item in paginatedTestimonies" :key="item.id" :testimony="item" />
-        </div>
-
-        <!-- 分頁按鈕 -->
-        <nav v-if="totalPages > 1" class="pagination" aria-label="見證故事分頁">
-          <button type="button" class="pagination-arrow" :disabled="currentPage === 1" aria-label="上一頁"
-            @click="changePage(currentPage - 1)">
-            ←
-            <span>上一頁</span>
-          </button>
-
-          <div class="pagination-pages">
-            <button v-for="page in totalPages" :key="page" type="button" class="pagination-number"
-              :class="{ active: currentPage === page }" :aria-current="currentPage === page ? 'page' : undefined"
-              :aria-label="`前往第 ${page} 頁`" @click="changePage(page)">
-              {{ page }}
+      <div v-else-if="loadError" class="empty">
+        <h2>暫時無法載入見證故事</h2>
+        <p>{{ loadError }}</p>
+      </div>
+      <template v-else>
+        <div class="filters" aria-label="見證篩選工具">
+          <div class="categories" role="group" aria-label="依分類篩選">
+            <button v-for="item in testimonyCategories" :key="item" type="button" :class="{ active: category === item }"
+              :aria-pressed="category === item" @click="category = item">{{
+                item }}
             </button>
           </div>
+          <!--<label class="search"><span class="sr-only">搜尋見證故事</span><span
+            aria-hidden="true">⌕</span><input v-model="query" type="search" placeholder="搜尋標題、內容或姓名" /></label>-->
+        </div>
 
-          <button type="button" class="pagination-arrow" :disabled="currentPage === totalPages" aria-label="下一頁"
-            @click="changePage(currentPage + 1)">
-            <span>下一頁</span>
-            →
-          </button>
-        </nav>
+        <p ref="listTop" class="result-count">
+          顯示第 {{ startItem }}－{{ endItem }} 篇，
+          共 {{ filtered.length }} 篇故事
+        </p>
+
+        <template v-if="filtered.length">
+          <div class="testimony-grid">
+            <TestimonyCard v-for="item in paginatedTestimonies" :key="item.id" :testimony="item" />
+          </div>
+
+          <!-- 分頁按鈕 -->
+          <nav v-if="totalPages > 1" class="pagination" aria-label="見證故事分頁">
+            <button type="button" class="pagination-arrow" :disabled="currentPage === 1" aria-label="上一頁"
+              @click="changePage(currentPage - 1)">
+              ←
+              <span>上一頁</span>
+            </button>
+
+            <div class="pagination-pages">
+              <button v-for="page in totalPages" :key="page" type="button" class="pagination-number"
+                :class="{ active: currentPage === page }" :aria-current="currentPage === page ? 'page' : undefined"
+                :aria-label="`前往第 ${page} 頁`" @click="changePage(page)">
+                {{ page }}
+              </button>
+            </div>
+
+            <button type="button" class="pagination-arrow" :disabled="currentPage === totalPages" aria-label="下一頁"
+              @click="changePage(currentPage + 1)">
+              <span>下一頁</span>
+              →
+            </button>
+          </nav>
+        </template>
+        <div v-else class="empty"><span>☀</span>
+          <h2>暫時找不到符合的故事</h2>
+          <p>換個關鍵字，或選擇其他分類看看。</p><button type="button" @click="category = '全部'; query = ''">清除篩選</button>
+        </div>
       </template>
-      <div v-else class="empty"><span>☀</span>
-        <h2>暫時找不到符合的故事</h2>
-        <p>換個關鍵字，或選擇其他分類看看。</p><button type="button" @click="category = '全部'; query = ''">清除篩選</button>
-      </div>
     </div>
   </section>
 </template>
